@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JSON Schema — Generate JSON Schema from Samples</title>
+<meta name="description" content="Generate JSON Schema from JSON examples. Smart type inference, multiple draft versions, validation.">
+<meta property="og:title" content="JSON Schema — Generate JSON Schema from Samples">
+<meta property="og:description" content="Generate JSON Schema from JSON examples. Smart type inference, multiple draft versions, validation.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://yurukusa.github.io/json-schema/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="JSON Schema — Generate JSON Schema from Samples">
+<meta name="twitter:description" content="Generate JSON Schema from JSON examples. Smart type inference, multiple draft versions, validation.">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#0d1117;--surface:#161b22;--border:#30363d;--text:#e6edf3;--text2:#8b949e;--accent:#58a6ff;--green:#3fb950;--red:#f85149;--yellow:#d29922}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column}
+h1{font-size:1.4rem;font-weight:600}
+.header{padding:16px 24px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.header h1{white-space:nowrap}
+.tabs{display:flex;gap:4px;margin-left:auto}
+.tab{padding:6px 16px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--text2);cursor:pointer;font-size:.875rem;transition:all .15s}
+.tab.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.tab:hover:not(.active){border-color:var(--text2)}
+.main{flex:1;display:flex;gap:0;overflow:hidden}
+.panel{flex:1;display:flex;flex-direction:column;min-width:0}
+.panel-header{padding:10px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.panel-title{font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--text2)}
+.divider{width:1px;background:var(--border);flex-shrink:0}
+textarea,.output-area{flex:1;width:100%;padding:16px;background:transparent;border:none;color:var(--text);font-family:'SF Mono',SFMono-Regular,Consolas,'Liberation Mono',Menlo,monospace;font-size:.85rem;line-height:1.6;resize:none;outline:none;overflow:auto;tab-size:2}
+.output-area{white-space:pre;cursor:text;-webkit-user-select:text;user-select:text}
+.options-bar{padding:10px 16px;border-bottom:1px solid var(--border);display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+.opt-group{display:flex;align-items:center;gap:6px;font-size:.8rem;color:var(--text2)}
+.opt-group select{background:var(--surface);border:1px solid var(--border);color:var(--text);padding:3px 8px;border-radius:4px;font-size:.8rem;outline:none}
+.opt-group select:focus{border-color:var(--accent)}
+.toggle{position:relative;width:32px;height:18px;cursor:pointer}
+.toggle input{opacity:0;width:0;height:0}
+.toggle .slider{position:absolute;inset:0;background:var(--border);border-radius:9px;transition:.2s}
+.toggle .slider::before{content:'';position:absolute;height:14px;width:14px;left:2px;bottom:2px;background:var(--text2);border-radius:50%;transition:.2s}
+.toggle input:checked+.slider{background:var(--accent)}
+.toggle input:checked+.slider::before{transform:translateX(14px);background:#fff}
+.btn{padding:5px 12px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;font-size:.8rem;transition:all .15s;display:inline-flex;align-items:center;gap:4px}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn-accent{background:var(--accent);color:#fff;border-color:var(--accent)}
+.btn-accent:hover{opacity:.85;color:#fff}
+.stats{padding:8px 16px;border-top:1px solid var(--border);font-size:.75rem;color:var(--text2);display:flex;gap:16px;flex-wrap:wrap}
+.stat-val{color:var(--text);font-weight:600}
+.error-msg{color:var(--red);font-size:.8rem;padding:4px 0}
+.success-msg{color:var(--green);font-size:.8rem;padding:4px 0}
+.validation-results{padding:16px;flex:1;overflow:auto;font-family:'SF Mono',SFMono-Regular,Consolas,'Liberation Mono',Menlo,monospace;font-size:.85rem;line-height:1.6}
+.validation-results .v-ok{color:var(--green)}
+.validation-results .v-err{color:var(--red);margin:4px 0;padding:6px 10px;background:rgba(248,81,73,.08);border-radius:4px;border-left:3px solid var(--red)}
+.validation-results .v-path{color:var(--yellow)}
+footer{padding:14px 24px;border-top:1px solid var(--border);text-align:center;font-size:.8rem;color:var(--text2)}
+footer a{color:var(--accent);text-decoration:none}
+footer a:hover{text-decoration:underline}
+.hidden{display:none!important}
+@media(max-width:768px){.main{flex-direction:column}.divider{width:100%;height:1px}.options-bar{gap:10px}}
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>JSON Schema</h1>
+  <div class="tabs">
+    <button class="tab active" data-mode="generate">Generate</button>
+    <button class="tab" data-mode="validate">Validate</button>
+  </div>
+</div>
+
+<!-- Generate mode -->
+<div id="generate-view">
+  <div class="options-bar">
+    <div class="opt-group">
+      <span>Draft</span>
+      <select id="draft-version">
+        <option value="draft-07" selected>Draft-07</option>
+        <option value="draft-04">Draft-04</option>
+        <option value="2020-12">Draft 2020-12</option>
+      </select>
+    </div>
+    <div class="opt-group">
+      <span>Required</span>
+      <label class="toggle"><input type="checkbox" id="opt-required" checked><span class="slider"></span></label>
+    </div>
+    <div class="opt-group">
+      <span>Additional props</span>
+      <label class="toggle"><input type="checkbox" id="opt-additional"><span class="slider"></span></label>
+    </div>
+    <div class="opt-group">
+      <span>Examples</span>
+      <label class="toggle"><input type="checkbox" id="opt-examples"><span class="slider"></span></label>
+    </div>
+    <div class="opt-group">
+      <span>Descriptions</span>
+      <label class="toggle"><input type="checkbox" id="opt-descriptions"><span class="slider"></span></label>
+    </div>
+  </div>
+  <div class="main">
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">JSON Input</span>
+        <div style="display:flex;gap:6px">
+          <button class="btn" id="btn-sample">Sample</button>
+          <button class="btn" id="btn-clear">Clear</button>
+        </div>
+      </div>
+      <textarea id="json-input" placeholder="Paste your JSON here..." spellcheck="false"></textarea>
+      <div class="stats" id="input-status"></div>
+    </div>
+    <div class="divider"></div>
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">JSON Schema Output</span>
+        <button class="btn" id="btn-copy">Copy</button>
+      </div>
+      <div class="output-area" id="schema-output"></div>
+      <div class="stats" id="schema-stats"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Validate mode -->
+<div id="validate-view" class="hidden">
+  <div class="main">
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">JSON Data</span>
+      </div>
+      <textarea id="validate-json" placeholder="Paste JSON data to validate..." spellcheck="false"></textarea>
+    </div>
+    <div class="divider"></div>
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">JSON Schema</span>
+      </div>
+      <textarea id="validate-schema" placeholder="Paste JSON Schema..." spellcheck="false"></textarea>
+    </div>
+    <div class="divider"></div>
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">Validation Results</span>
+        <button class="btn btn-accent" id="btn-validate">Validate</button>
+      </div>
+      <div class="validation-results" id="validation-output">Paste JSON and Schema, then click Validate.</div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <a href="https://yurukusa.github.io/dev-toolkit/">Dev Toolkit</a> — 80+ free browser-based developer tools
+</footer>
+
+<script>
+(function(){
+'use strict';
+
+// DOM refs
+const jsonInput = document.getElementById('json-input');
+const schemaOutput = document.getElementById('schema-output');
+const schemaStats = document.getElementById('schema-stats');
+const inputStatus = document.getElementById('input-status');
+const draftVersion = document.getElementById('draft-version');
+const optRequired = document.getElementById('opt-required');
+const optAdditional = document.getElementById('opt-additional');
+const optExamples = document.getElementById('opt-examples');
+const optDescriptions = document.getElementById('opt-descriptions');
+const btnSample = document.getElementById('btn-sample');
+const btnClear = document.getElementById('btn-clear');
+const btnCopy = document.getElementById('btn-copy');
+const btnValidate = document.getElementById('btn-validate');
+const validateJson = document.getElementById('validate-json');
+const validateSchema = document.getElementById('validate-schema');
+const validationOutput = document.getElementById('validation-output');
+const generateView = document.getElementById('generate-view');
+const validateView = document.getElementById('validate-view');
+const tabs = document.querySelectorAll('.tab');
+
+// Tab switching
+tabs.forEach(t => t.addEventListener('click', () => {
+  tabs.forEach(x => x.classList.remove('active'));
+  t.classList.add('active');
+  const mode = t.dataset.mode;
+  generateView.classList.toggle('hidden', mode !== 'generate');
+  validateView.classList.toggle('hidden', mode !== 'validate');
+}));
+
+// Patterns
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+const EMAIL_RE = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+const URI_RE = /^https?:\/\/[^\s]+$/;
+
+function getSchemaUrl(draft) {
+  switch(draft) {
+    case 'draft-04': return 'http://json-schema.org/draft-04/schema#';
+    case 'draft-07': return 'http://json-schema.org/draft-07/schema#';
+    case '2020-12': return 'https://json-schema.org/draft/2020-12/schema';
+    default: return 'http://json-schema.org/draft-07/schema#';
+  }
+}
+
+function getSchemaKey(draft) {
+  return draft === '2020-12' ? '$schema' : '$schema';
+}
+
+function inferType(value, opts) {
+  if (value === null) return { type: ['string', 'null'] };
+
+  const t = typeof value;
+
+  if (t === 'boolean') {
+    const s = { type: 'boolean' };
+    if (opts.examples) s.examples = [value];
+    if (opts.descriptions) s.description = '';
+    return s;
+  }
+
+  if (t === 'number') {
+    const isInt = Number.isInteger(value);
+    const s = { type: isInt ? 'integer' : 'number' };
+    if (opts.examples) s.examples = [value];
+    if (opts.descriptions) s.description = '';
+    return s;
+  }
+
+  if (t === 'string') {
+    const s = { type: 'string' };
+    if (ISO_DATE_RE.test(value)) s.format = 'date-time';
+    else if (EMAIL_RE.test(value)) s.format = 'email';
+    else if (URI_RE.test(value)) s.format = 'uri';
+    if (opts.examples) s.examples = [value];
+    if (opts.descriptions) s.description = '';
+    return s;
+  }
+
+  if (Array.isArray(value)) {
+    return inferArray(value, opts);
+  }
+
+  if (t === 'object') {
+    return inferObject(value, opts);
+  }
+
+  return { type: 'string' };
+}
+
+function inferArray(arr, opts) {
+  const s = { type: 'array' };
+  if (opts.descriptions) s.description = '';
+
+  if (arr.length === 0) {
+    s.items = {};
+    return s;
+  }
+
+  // Collect unique schemas for items
+  const itemSchemas = [];
+  const seen = new Set();
+
+  for (const item of arr) {
+    const schema = inferType(item, opts);
+    const key = JSON.stringify(schema);
+    if (!seen.has(key)) {
+      seen.add(key);
+      itemSchemas.push(schema);
+    }
+  }
+
+  if (itemSchemas.length === 1) {
+    s.items = itemSchemas[0];
+  } else {
+    // Mixed types
+    const keyword = opts.draft === '2020-12' ? 'prefixItems' : 'items';
+    if (opts.draft === '2020-12') {
+      s.items = { anyOf: itemSchemas };
+    } else {
+      s.items = { anyOf: itemSchemas };
+    }
+  }
+
+  if (opts.examples && arr.length <= 3) s.examples = [arr];
+
+  return s;
+}
+
+function inferObject(obj, opts) {
+  const s = { type: 'object' };
+  if (opts.descriptions) s.description = '';
+
+  const keys = Object.keys(obj);
+  if (keys.length === 0) {
+    s.properties = {};
+    return s;
+  }
+
+  s.properties = {};
+  for (const key of keys) {
+    s.properties[key] = inferType(obj[key], opts);
+  }
+
+  if (opts.required && keys.length > 0) {
+    s.required = keys;
+  }
+
+  if (!opts.additionalProperties) {
+    s.additionalProperties = false;
+  }
+
+  return s;
+}
+
+function generateSchema(json, opts) {
+  const draft = opts.draft;
+  const root = inferType(json, opts);
+
+  // Add $schema at root level
+  const schema = { [getSchemaKey(draft)]: getSchemaUrl(draft) };
+
+  // Merge root into schema
+  Object.assign(schema, root);
+
+  return schema;
+}
+
+// Stats computation
+function computeStats(schema) {
+  let propCount = 0;
+  let maxDepth = 0;
+  const typesUsed = new Set();
+
+  function walk(node, depth) {
+    if (!node || typeof node !== 'object') return;
+
+    if (node.type) {
+      if (Array.isArray(node.type)) {
+        node.type.forEach(t => typesUsed.add(t));
+      } else {
+        typesUsed.add(node.type);
+      }
+    }
+
+    if (depth > maxDepth) maxDepth = depth;
+
+    if (node.properties) {
+      const keys = Object.keys(node.properties);
+      propCount += keys.length;
+      for (const k of keys) {
+        walk(node.properties[k], depth + 1);
+      }
+    }
+
+    if (node.items) {
+      if (node.items.anyOf) {
+        node.items.anyOf.forEach(s => walk(s, depth + 1));
+      } else {
+        walk(node.items, depth + 1);
+      }
+    }
+  }
+
+  walk(schema, 0);
+  return { propCount, maxDepth, typesUsed: [...typesUsed] };
+}
+
+// Debounced generation
+let debounceTimer;
+function scheduleGenerate() {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(doGenerate, 150);
+}
+
+function doGenerate() {
+  const raw = jsonInput.value.trim();
+  if (!raw) {
+    schemaOutput.textContent = '';
+    schemaStats.innerHTML = '';
+    inputStatus.innerHTML = '';
+    return;
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+    inputStatus.innerHTML = '<span class="success-msg">Valid JSON</span>';
+  } catch (e) {
+    inputStatus.innerHTML = `<span class="error-msg">Parse error: ${e.message}</span>`;
+    schemaOutput.textContent = '';
+    schemaStats.innerHTML = '';
+    return;
+  }
+
+  const opts = {
+    draft: draftVersion.value,
+    required: optRequired.checked,
+    additionalProperties: optAdditional.checked,
+    examples: optExamples.checked,
+    descriptions: optDescriptions.checked
+  };
+
+  const schema = generateSchema(parsed, opts);
+  const output = JSON.stringify(schema, null, 2);
+  schemaOutput.textContent = output;
+
+  const stats = computeStats(schema);
+  schemaStats.innerHTML = `
+    <span>Properties: <span class="stat-val">${stats.propCount}</span></span>
+    <span>Max depth: <span class="stat-val">${stats.maxDepth}</span></span>
+    <span>Types: <span class="stat-val">${stats.typesUsed.join(', ')}</span></span>
+  `;
+}
+
+// Event listeners
+jsonInput.addEventListener('input', scheduleGenerate);
+draftVersion.addEventListener('change', doGenerate);
+[optRequired, optAdditional, optExamples, optDescriptions].forEach(el =>
+  el.addEventListener('change', doGenerate)
+);
+
+// Sample JSON
+const SAMPLE_JSON = {
+  "id": 42,
+  "name": "Jane Smith",
+  "email": "jane@example.com",
+  "avatar_url": "https://cdn.example.com/avatars/jane.png",
+  "is_active": true,
+  "balance": 1249.95,
+  "created_at": "2025-11-15T08:30:00Z",
+  "updated_at": "2026-03-01T14:22:33.456Z",
+  "address": {
+    "street": "123 Main St",
+    "city": "Portland",
+    "state": "OR",
+    "zip": "97201",
+    "country": "US"
+  },
+  "tags": ["premium", "verified", "early-adopter"],
+  "preferences": {
+    "theme": "dark",
+    "language": "en",
+    "notifications": {
+      "email": true,
+      "sms": false,
+      "push": true
+    }
+  },
+  "metadata": null,
+  "scores": [98, 87, 92, 100],
+  "recent_orders": [
+    {
+      "order_id": "ORD-2026-001",
+      "total": 59.99,
+      "items": 3,
+      "status": "shipped"
+    },
+    {
+      "order_id": "ORD-2026-002",
+      "total": 124.50,
+      "items": 7,
+      "status": "processing"
+    }
+  ]
+};
+
+btnSample.addEventListener('click', () => {
+  jsonInput.value = JSON.stringify(SAMPLE_JSON, null, 2);
+  doGenerate();
+});
+
+btnClear.addEventListener('click', () => {
+  jsonInput.value = '';
+  schemaOutput.textContent = '';
+  schemaStats.innerHTML = '';
+  inputStatus.innerHTML = '';
+});
+
+// Copy
+btnCopy.addEventListener('click', () => {
+  const text = schemaOutput.textContent;
+  if (!text) return;
+  navigator.clipboard.writeText(text).then(() => {
+    const orig = btnCopy.textContent;
+    btnCopy.textContent = 'Copied!';
+    setTimeout(() => btnCopy.textContent = orig, 1500);
+  });
+});
+
+// Validation
+btnValidate.addEventListener('click', doValidate);
+
+function doValidate() {
+  const jsonStr = validateJson.value.trim();
+  const schemaStr = validateSchema.value.trim();
+
+  if (!jsonStr || !schemaStr) {
+    validationOutput.innerHTML = '<span class="v-err">Please provide both JSON data and JSON Schema.</span>';
+    return;
+  }
+
+  let data, schema;
+  try {
+    data = JSON.parse(jsonStr);
+  } catch (e) {
+    validationOutput.innerHTML = `<span class="v-err">JSON parse error: ${e.message}</span>`;
+    return;
+  }
+  try {
+    schema = JSON.parse(schemaStr);
+  } catch (e) {
+    validationOutput.innerHTML = `<span class="v-err">Schema parse error: ${e.message}</span>`;
+    return;
+  }
+
+  const errors = validateAgainstSchema(data, schema, '');
+
+  if (errors.length === 0) {
+    validationOutput.innerHTML = '<span class="v-ok">&#10003; Valid! JSON matches the schema.</span>';
+  } else {
+    validationOutput.innerHTML = errors.map(e =>
+      `<div class="v-err"><span class="v-path">${e.path || '/'}</span> ${e.message}</div>`
+    ).join('');
+  }
+}
+
+// Simple JSON Schema validator (covers common cases)
+function validateAgainstSchema(data, schema, path) {
+  const errors = [];
+
+  if (!schema || typeof schema !== 'object') return errors;
+
+  // Type check
+  if (schema.type) {
+    const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+    const actualType = getJsonType(data);
+    if (!types.includes(actualType)) {
+      errors.push({ path, message: `Expected type ${types.join(' | ')}, got ${actualType}` });
+      return errors;
+    }
+  }
+
+  // Enum
+  if (schema.enum) {
+    if (!schema.enum.some(v => JSON.stringify(v) === JSON.stringify(data))) {
+      errors.push({ path, message: `Value not in enum: [${schema.enum.join(', ')}]` });
+    }
+  }
+
+  // Object checks
+  if (typeof data === 'object' && data !== null && !Array.isArray(data)) {
+    // Required
+    if (schema.required) {
+      for (const key of schema.required) {
+        if (!(key in data)) {
+          errors.push({ path: `${path}/${key}`, message: `Missing required property "${key}"` });
+        }
+      }
+    }
+
+    // Properties
+    if (schema.properties) {
+      for (const key of Object.keys(data)) {
+        if (schema.properties[key]) {
+          errors.push(...validateAgainstSchema(data[key], schema.properties[key], `${path}/${key}`));
+        } else if (schema.additionalProperties === false) {
+          errors.push({ path: `${path}/${key}`, message: `Additional property "${key}" not allowed` });
+        }
+      }
+    }
+
+    // Min/max properties
+    const keyCount = Object.keys(data).length;
+    if (schema.minProperties !== undefined && keyCount < schema.minProperties) {
+      errors.push({ path, message: `Expected at least ${schema.minProperties} properties, got ${keyCount}` });
+    }
+    if (schema.maxProperties !== undefined && keyCount > schema.maxProperties) {
+      errors.push({ path, message: `Expected at most ${schema.maxProperties} properties, got ${keyCount}` });
+    }
+  }
+
+  // Array checks
+  if (Array.isArray(data)) {
+    if (schema.items) {
+      if (schema.items.anyOf) {
+        for (let i = 0; i < data.length; i++) {
+          const itemErrors = schema.items.anyOf.map(s => validateAgainstSchema(data[i], s, `${path}[${i}]`));
+          const valid = itemErrors.some(e => e.length === 0);
+          if (!valid) {
+            errors.push({ path: `${path}[${i}]`, message: `Item does not match any of the allowed types` });
+          }
+        }
+      } else {
+        for (let i = 0; i < data.length; i++) {
+          errors.push(...validateAgainstSchema(data[i], schema.items, `${path}[${i}]`));
+        }
+      }
+    }
+
+    if (schema.minItems !== undefined && data.length < schema.minItems) {
+      errors.push({ path, message: `Expected at least ${schema.minItems} items, got ${data.length}` });
+    }
+    if (schema.maxItems !== undefined && data.length > schema.maxItems) {
+      errors.push({ path, message: `Expected at most ${schema.maxItems} items, got ${data.length}` });
+    }
+    if (schema.uniqueItems && new Set(data.map(JSON.stringify)).size !== data.length) {
+      errors.push({ path, message: `Array items must be unique` });
+    }
+  }
+
+  // String checks
+  if (typeof data === 'string') {
+    if (schema.minLength !== undefined && data.length < schema.minLength) {
+      errors.push({ path, message: `String too short (min ${schema.minLength}, got ${data.length})` });
+    }
+    if (schema.maxLength !== undefined && data.length > schema.maxLength) {
+      errors.push({ path, message: `String too long (max ${schema.maxLength}, got ${data.length})` });
+    }
+    if (schema.pattern) {
+      try {
+        if (!new RegExp(schema.pattern).test(data)) {
+          errors.push({ path, message: `String does not match pattern: ${schema.pattern}` });
+        }
+      } catch (_) {}
+    }
+    if (schema.format) {
+      const formatError = checkFormat(data, schema.format);
+      if (formatError) errors.push({ path, message: formatError });
+    }
+  }
+
+  // Number checks
+  if (typeof data === 'number') {
+    if (schema.minimum !== undefined && data < schema.minimum) {
+      errors.push({ path, message: `Value ${data} is less than minimum ${schema.minimum}` });
+    }
+    if (schema.maximum !== undefined && data > schema.maximum) {
+      errors.push({ path, message: `Value ${data} is greater than maximum ${schema.maximum}` });
+    }
+    if (schema.exclusiveMinimum !== undefined) {
+      const excMin = typeof schema.exclusiveMinimum === 'number' ? schema.exclusiveMinimum : schema.minimum;
+      if (typeof schema.exclusiveMinimum === 'number' && data <= schema.exclusiveMinimum) {
+        errors.push({ path, message: `Value ${data} must be greater than ${schema.exclusiveMinimum}` });
+      }
+    }
+    if (schema.exclusiveMaximum !== undefined) {
+      const excMax = typeof schema.exclusiveMaximum === 'number' ? schema.exclusiveMaximum : schema.maximum;
+      if (typeof schema.exclusiveMaximum === 'number' && data >= schema.exclusiveMaximum) {
+        errors.push({ path, message: `Value ${data} must be less than ${schema.exclusiveMaximum}` });
+      }
+    }
+    if (schema.multipleOf !== undefined && data % schema.multipleOf !== 0) {
+      errors.push({ path, message: `Value ${data} is not a multiple of ${schema.multipleOf}` });
+    }
+  }
+
+  return errors;
+}
+
+function getJsonType(value) {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'array';
+  if (typeof value === 'number') return Number.isInteger(value) ? 'integer' : 'number';
+  return typeof value;
+}
+
+function checkFormat(value, format) {
+  switch (format) {
+    case 'date-time':
+      if (!ISO_DATE_RE.test(value)) return `Invalid date-time format`;
+      break;
+    case 'email':
+      if (!EMAIL_RE.test(value)) return `Invalid email format`;
+      break;
+    case 'uri':
+      if (!URI_RE.test(value)) return `Invalid URI format`;
+      break;
+  }
+  return null;
+}
+
+})();
+</script>
+</body>
+</html>
